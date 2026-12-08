@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataPulse — CSV Data Explorer</title>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind to use class-based dark mode and Inter font
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js via CDN for interactive data visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (replaces browser alert()) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <!-- Brand Logo & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight leading-none">DataPulse</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Client-Side CSV Data Explorer</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Active Dataset Badge & Theme Toggle -->
+      <div class="flex items-center gap-3">
+        <span id="active-dataset-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
+          <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+          <span id="dataset-name-text">E-Commerce Sales</span>
+        </span>
+
+        <button
+          id="theme-toggle"
+          type="button"
+          aria-label="Toggle Light or Dark Mode"
+          class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+        >
+          <!-- Sun Icon (shown in dark mode) -->
+          <svg id="icon-sun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+          </svg>
+          <!-- Moon Icon (shown in light mode) -->
+          <svg id="icon-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Dashboard Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 1. Data Input Bar (Drag & Drop + Sample Datasets) -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- Drag and Drop Upload Zone -->
+        <div
+          id="drop-zone"
+          class="flex-1 flex items-center gap-4 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/60 dark:bg-slate-800/40 transition-colors cursor-pointer"
+        >
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              Drop a <span class="text-indigo-600 dark:text-indigo-400">.csv</span> file here, or click to browse
+            </p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              100% private — parsed locally in your browser. Nothing is uploaded to a server.
+            </p>
+          </div>
+          <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
+
+        <!-- Sample Datasets Quick-Load Buttons -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider sm:mr-1">Try Sample:</span>
+          <button
+            id="btn-sample-ecommerce"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+          >
+            E-Commerce Sales
+          </button>
+          <button
+            id="btn-sample-startup"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+          >
+            Tech Startup Expenses
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. KPI Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Total Rows -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Rows</p>
+        <p id="kpi-rows" class="text-2xl sm:text-3xl font-bold mt-2 text-slate-900 dark:text-white">—</p>
+        <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Records loaded</p>
+      </div>
+
+      <!-- Total Columns -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Columns</p>
+        <p id="kpi-cols" class="text-2xl sm:text-3xl font-bold mt-2 text-slate-900 dark:text-white">—</p>
+        <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Features detected</p>
+      </div>
+
+      <!-- Missing Values -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Missing Values</p>
+        <div class="flex items-baseline gap-2 mt-2">
+          <p id="kpi-missing" class="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400">—</p>
+          <span id="kpi-missing-pct" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">0%</span>
+        </div>
+        <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Empty cells across table</p>
+      </div>
+
+      <!-- Numeric Columns -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Numeric Columns</p>
+        <p id="kpi-numeric" class="text-2xl sm:text-3xl font-bold mt-2 text-indigo-600 dark:text-indigo-400">—</p>
+        <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Available for charting</p>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Chart Builder -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Interactive Chart Builder</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Group any categorical column and aggregate a numeric metric.</p>
+        </div>
+
+        <!-- Chart Controls -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label for="chart-type" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Chart Type</label>
+            <select id="chart-type" class="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="bar">Bar Chart</option>
+              <option value="line">Line Chart</option>
+              <option value="doughnut">Doughnut</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="chart-x" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">X-Axis (Group By)</label>
+            <select id="chart-x" class="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+
+          <div>
+            <label for="chart-y" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Y-Axis (Numeric)</label>
+            <select id="chart-y" class="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+
+          <div>
+            <label for="chart-agg" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Aggregation</label>
+            <select id="chart-agg" class="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="sum">Sum</option>
+              <option value="avg">Average</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Responsive Canvas Container -->
+      <div class="relative w-full h-72 sm:h-80 mt-5">
+        <canvas id="main-chart"></canvas>
+        <div id="chart-empty-state" class="hidden absolute inset-0 flex items-center justify-center text-sm text-slate-400 dark:text-slate-500">
+          No numeric columns available to plot.
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Automated Column Statistics Table -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Numeric Column Statistics</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Automatically computed descriptive statistics for all numeric columns.</p>
+        </div>
+
+        <button
+          id="btn-export-stats"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          Export Summary CSV
+        </button>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+              <th class="py-3 px-4">Column</th>
+              <th class="py-3 px-4 text-right">Valid Count</th>
+              <th class="py-3 px-4 text-right">Missing</th>
+              <th class="py-3 px-4 text-right">Min</th>
+              <th class="py-3 px-4 text-right">Max</th>
+              <th class="py-3 px-4 text-right">Mean</th>
+              <th class="py-3 px-4 text-right">Median</th>
+            </tr>
+          </thead>
+          <tbody id="stats-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+            <!-- Populated dynamically by JavaScript -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Searchable Data Preview Table -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Data Preview</h2>
+          <p id="preview-counter" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Showing 0 rows</p>
+        </div>
+
+        <!-- Live Search Input -->
+        <div class="relative w-full sm:w-72">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Search across all columns..."
+            class="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[420px]">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead id="preview-table-head" class="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+            <!-- Populated dynamically -->
+          </thead>
+          <tbody id="preview-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-slate-800 py-5 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <p>Built with HTML, Tailwind CSS, Vanilla JavaScript &amp; Chart.js</p>
+      <p>DataPulse — Open-Source Portfolio Project</p>
+    </div>
+  </footer>
+
+  <!-- Application Logic -->
+  <script>
+    /**
+     * =========================================================================
+     * 1. BUILT-IN SAMPLE DATASETS
+     * Having built-in CSV strings lets anyone opening your GitHub Pages link
+     * test the dashboard immediately without needing to hunt for a CSV file.
+     * =========================================================================
+     */
+    const SAMPLE_DATASETS = {
+      ecommerce: {
+        name: 'E-Commerce Sales',
+        csv: `Order_ID,Month,Region,Category,Product,Units_Sold,Revenue_USD,Profit_USD
+1001,Jan,North,Electronics,"Wireless Mouse, Pro",42,1680,504
+1002,Jan,South,Home,"Ceramic Coffee Mug",110,1320,462
+1003,Jan,East,Apparel,"Cotton Hoodie",65,2925,1023.75
+1004,Jan,West,Electronics,"USB-C Hub",55,2200,770
+1005,Feb,North,Apparel,"Running Shoes",38,3420,1197
+1006,Feb,South,Electronics,"Bluetooth Speaker",29,2320,
+1007,Feb,East,Home,"Desk Lamp, LED",74,2590,906.5
+1008,Feb,West,Office,"Ergonomic Chair",14,3500,1050
+1009,Mar,North,Home,"Air Purifier",19,2850,855
+1010,Mar,South,Apparel,"Denim Jacket",45,3150,1102.5
+1011,Mar,East,Electronics,"Noise-Cancelling Headphones",24,4800,1680
+1012,Mar,West,Office,"Standing Desk Mat",,1120,392
+1013,Apr,North,Office,"Monitor Stand",60,2400,840
+1014,Apr,South,Home,"Throw Blanket",85,2125,743.75
+1015,Apr,East,Electronics,"Mechanical Keyboard",33,3960,1386
+1016,Apr,West,Apparel,"Sports Cap",120,1800,630
+1017,May,North,Electronics,"4K Webcam",27,2970,1039.5
+1018,May,South,Office,"Notebook Set, 3-Pack",150,1950,
+1019,May,East,Apparel,"Linen Shirt",52,2600,910
+1020,May,West,Home,"French Press",68,2040,714`
+      },
+      startup: {
+        name: 'Tech Startup Expenses',
+        csv: `Expense_ID,Quarter,Department,Vendor,Budget_USD,Actual_Spend_USD,Team_Size
+E-01,Q1,Engineering,"Cloud Hosting, AWS",18000,19450,12
+E-02,Q1,Marketing,"Google Ads",12000,11500,4
+E-03,Q1,Operations,"Co-working Space",8500,8500,3
+E-04,Q1,Design,"Figma Enterprise",2400,2400,3
+E-05,Q2,Engineering,"GitHub & CI/CD",3200,3550,14
+E-06,Q2,Marketing,"Content Agency",9000,10200,5
+E-07,Q2,Sales,"CRM Software",4500,,6
+E-08,Q2,Engineering,"AI API Credits",6000,7800,14
+E-09,Q3,Operations,"Legal & Compliance",7000,6400,3
+E-10,Q3,Marketing,"Tech Conference",15000,16800,5
+E-11,Q3,Sales,"Travel & Client Demos",8000,7350,7
+E-12,Q3,Design,"User Testing Tools",3000,2850,4
+E-13,Q4,Engineering,"Cloud Hosting, AWS",22000,24100,16
+E-14,Q4,Sales,"CRM Software",5000,5200,8
+E-15,Q4,Operations,"Team Offsite",11000,,4
+E-16,Q4,Marketing,"Social Media Ads",14000,13600,6`
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 2. APPLICATION STATE
+     * Keeping all current data in a single state object makes updates predictable.
+     * =========================================================================
+     */
+    const state = {
+      datasetName: '',
+      headers: [],        // Array of column names
+      rows: [],           // Array of row objects: { ColA: "val", ColB: "val" }
+      numericCols: [],    // Columns detected as numeric
+      categoricalCols: [],// Columns detected as text/categorical
+      stats: [],          // Computed statistics per numeric column
+      chartInstance: null // Active Chart.js instance
+    };
+
+    /**
+     * =========================================================================
+     * 3. CLIENT-SIDE CSV PARSER
+     * Handles standard CSV rules: quoted fields containing commas (e.g. "Mouse, Pro"),
+     * escaped double quotes (""), and Windows (\r\n) or Unix (\n) line endings.
+     * =========================================================================
+     */
+    function parseCSV(csvText) {
+      const rows = [];
+      let currentRow = [];
+      let currentVal = '';
+      let insideQuotes = false;
+
+      // Normalize line endings and remove trailing whitespace
+      const text = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const nextChar = text[i + 1];
+
+        if (insideQuotes) {
+          if (char === '"' && nextChar === '"') {
+            // Escaped quote inside a quoted field
+            currentVal += '"';
+            i++;
+          } else if (char === '"') {
+            // End of quoted field
+            insideQuotes = false;
+          } else {
+            currentVal += char;
+          }
+        } else {
+          if (char === '"') {
+            insideQuotes = true;
+          } else if (char === ',') {
+            currentRow.push(currentVal.trim());
+            currentVal = '';
+          } else if (char === '\n') {
+            currentRow.push(currentVal.trim());
+            rows.push(currentRow);
+            currentRow = [];
+            currentVal = '';
+          } else {
+            currentVal += char;
+          }
+        }
+      }
+
+      // Push the final value and row
+      if (currentVal.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentVal.trim());
+        rows.push(currentRow);
+      }
+
+      if (rows.length < 2) {
+        throw new Error('CSV must contain a header row and at least one data row.');
+      }
+
+      const headers = rows[0].map((h, idx) => h || `Column_${idx + 1}`);
+      const dataRows = rows.slice(1).filter(r => r.some(cell => cell !== '')).map(rowArr => {
+        const obj = {};
+        headers.forEach((header, idx) => {
+          obj[header] = rowArr[idx] !== undefined ? rowArr[idx] : '';
+        });
+        return obj;
+      });
+
+      return { headers, dataRows };
+    }
+
+    /**
+     * =========================================================================
+     * 4. COLUMN TYPE DETECTION & DESCRIPTIVE STATISTICS
+     * Automatically separates numeric columns from categorical ones, then
+     * computes Count, Missing, Min, Max, Mean, and Median for each numeric column.
+     * =========================================================================
+     */
+    function analyzeDataset(headers, rows) {
+      const numericCols = [];
+      const categoricalCols = [];
+      const stats = [];
+
+      headers.forEach(col => {
+        const validNumbers = [];
+        let missingCount = 0;
+        let nonEmptyCount = 0;
+
+        rows.forEach(row => {
+          const raw = row[col];
+          if (raw === '' || raw === null || raw === undefined) {
+            missingCount++;
+          } else {
+            nonEmptyCount++;
+            // Strip currency symbols or commas if present (e.g. "$1,200")
+            const cleaned = raw.replace(/[$,]/g, '');
+            const num = Number(cleaned);
+            if (!isNaN(num) && cleaned !== '') {
+              validNumbers.push(num);
+            }
+          }
+        });
+
+        // Treat column as numeric if at least 80% of its non-empty values are valid numbers
+        const isNumeric = nonEmptyCount > 0 && (validNumbers.length / nonEmptyCount) >= 0.8;
+
+        if (isNumeric) {
+          numericCols.push(col);
+          stats.push(computeColumnStats(col, validNumbers, missingCount));
+        } else {
+          categoricalCols.push(col);
+        }
+      });
+
+      return { numericCols, categoricalCols, stats };
+    }
+
+    /**
+     * Computes Min, Max, Mean, and Median for an array of numbers.
+     */
+    function computeColumnStats(columnName, numbers, missingCount) {
+      const count = numbers.length;
+      if (count === 0) {
+        return { column: columnName, count: 0, missing: missingCount, min: 0, max: 0, mean: 0, median: 0 };
+      }
+
+      // Sort ascending for Min, Max, and Median
+      const sorted = [...numbers].sort((a, b) => a - b);
+      const sum = sorted.reduce((acc, val) => acc + val, 0);
+      const mean = sum / count;
+
+      // Median: middle value (or average of the two middle values if even)
+      const mid = Math.floor(count / 2);
+      const median = count % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+
+      return {
+        column: columnName,
+        count,
+        missing: missingCount,
+        min: sorted[0],
+        max: sorted[count - 1],
+        mean,
+        median
+      };
+    }
+
+    /**
+     * Helper to format numbers cleanly (e.g., 1,234.56)
+     */
+    function formatNum(num) {
+      if (num === null || num === undefined || isNaN(num)) return '—';
+      return Number(num).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+
+    /**
+     * =========================================================================
+     * 5. LOAD DATASET & UPDATE ENTIRE DASHBOARD
+     * =========================================================================
+     */
+    function loadCSVData(csvText, datasetName) {
+      try {
+        const { headers, dataRows } = parseCSV(csvText);
+        const { numericCols, categoricalCols, stats } = analyzeDataset(headers, dataRows);
+
+        state.datasetName = datasetName;
+        state.headers = headers;
+        state.rows = dataRows;
+        state.numericCols = numericCols;
+        state.categoricalCols = categoricalCols;
+        state.stats = stats;
+
+        // Update UI sections
+        document.getElementById('dataset-name-text').textContent = datasetName;
+        document.getElementById('search-input').value = '';
+
+        renderKPIs();
+        populateChartDropdowns();
+        renderChart();
+        renderStatsTable();
+        renderPreviewTable();
+
+        showToast(`Loaded "${datasetName}" (${dataRows.length} rows)`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to parse CSV file.', 'error');
+      }
+    }
+
+    /**
+     * Updates the 4 KPI summary cards at the top of the dashboard.
+     */
+    function renderKPIs() {
+      const totalRows = state.rows.length;
+      const totalCols = state.headers.length;
+      const totalCells = totalRows * totalCols;
+
+      let missingCells = 0;
+      state.rows.forEach(row => {
+        state.headers.forEach(h => {
+          if (row[h] === '' || row[h] === null || row[h] === undefined) {
+            missingCells++;
+          }
+        });
+      });
+
+      const missingPct = totalCells > 0 ? ((missingCells / totalCells) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('kpi-rows').textContent = totalRows.toLocaleString();
+      document.getElementById('kpi-cols').textContent = totalCols.toLocaleString();
+      document.getElementById('kpi-missing').textContent = missingCells.toLocaleString();
+      document.getElementById('kpi-missing-pct').textContent = `${missingPct}%`;
+      document.getElementById('kpi-numeric').textContent = state.numericCols.length.toLocaleString();
+    }
+
+    /**
+     * Populates X-Axis and Y-Axis dropdowns based on detected column types.
+     */
+    function populateChartDropdowns() {
+      const xSelect = document.getElementById('chart-x');
+      const ySelect = document.getElementById('chart-y');
+
+      // Prefer categorical columns for X-Axis, fallback to all headers
+      const xOptions = state.categoricalCols.length > 0 ? state.categoricalCols : state.headers;
+      xSelect.innerHTML = xOptions
+        .map(col => `<option value="${escapeHTML(col)}">${escapeHTML(col)}</option>`)
+        .join('');
+
+      // Smart default: pick "Category", "Department", or "Month" if available
+      const preferredX = xOptions.find(c => /category|department|region|month|quarter/i.test(c));
+      if (preferredX) xSelect.value = preferredX;
+
+      // Y-Axis requires numeric columns
+      if (state.numericCols.length > 0) {
+        ySelect.innerHTML = state.numericCols
+          .map(col => `<option value="${escapeHTML(col)}">${escapeHTML(col)}</option>`)
+          .join('');
+        // Smart default: pick "Revenue" or "Actual_Spend" if available
+        const preferredY = state.numericCols.find(c => /revenue|spend|sales|profit|amount/i.test(c));
+        if (preferredY) ySelect.value = preferredY;
+      } else {
+        ySelect.innerHTML = '<option value="">No numeric columns</option>';
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. INTERACTIVE CHART.JS RENDERING
+     * Groups rows by the selected X-Axis column and computes Sum or Average
+     * for the selected Y-Axis numeric column.
+     * =========================================================================
+     */
+    function renderChart() {
+      const canvas = document.getElementById('main-chart');
+      const emptyState = document.getElementById('chart-empty-state');
+      const chartType = document.getElementById('chart-type').value;
+      const xCol = document.getElementById('chart-x').value;
+      const yCol = document.getElementById('chart-y').value;
+      const aggType = document.getElementById('chart-agg').value;
+
+      // Destroy previous chart instance to prevent overlapping hover tooltips
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+        state.chartInstance = null;
+      }
+
+      if (!yCol || state.numericCols.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      // Group & Aggregate data
+      const groups = {};
+      state.rows.forEach(row => {
+        const key = row[xCol] || 'Missing';
+        const rawVal = (row[yCol] || '').replace(/[$,]/g, '');
+        const numVal = Number(rawVal);
+
+        if (!isNaN(numVal) && rawVal !== '') {
+          if (!groups[key]) groups[key] = { sum: 0, count: 0 };
+          groups[key].sum += numVal;
+          groups[key].count += 1;
+        }
+      });
+
+      const labels = Object.keys(groups);
+      const values = labels.map(k => {
+        const g = groups[k];
+        return aggType === 'avg' ? Number((g.sum / g.count).toFixed(2)) : Number(g.sum.toFixed(2));
+      });
+
+      // Theme-aware colors
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.2)';
+
+      const palette = [
+        '#6366f1', '#0ea5e9', '#10b981', '#f59e0b',
+        '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'
+      ];
+
+      const datasetConfig = {
+        label: `${aggType === 'avg' ? 'Average' : 'Total'} ${yCol}`,
+        data: values,
+        backgroundColor: chartType === 'doughnut'
+          ? labels.map((_, i) => palette[i % palette.length])
+          : chartType === 'line'
+            ? 'rgba(99, 102, 241, 0.15)'
+            : '#6366f1',
+        borderColor: chartType === 'doughnut' ? (isDark ? '#0f172a' : '#ffffff') : '#6366f1',
+        borderWidth: chartType === 'doughnut' ? 2 : 2,
+        borderRadius: chartType === 'bar' ? 8 : 0,
+        tension: 0.35,
+        fill: chartType === 'line'
+      };
+
+      const ctx = canvas.getContext('2d');
+      state.chartInstance = new Chart(ctx, {
+        type: chartType,
+        data: { labels, datasets: [datasetConfig] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: chartType === 'doughnut',
+              position: 'right',
+              labels: { color: textColor, font: { family: 'Inter', size: 12 } }
+            },
+            tooltip: {
+              backgroundColor: isDark ? '#1e293b' : '#0f172a',
+              padding: 10,
+              cornerRadius: 8
+            }
+          },
+          scales: chartType === 'doughnut' ? {} : {
+            x: {
+              ticks: { color: textColor, font: { family: 'Inter', size: 11 } },
+              grid: { display: false }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { color: textColor, font: { family: 'Inter', size: 11 } },
+              grid: { color: gridColor }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 7. RENDER STATISTICS TABLE & EXPORT TO CSV
+     * =========================================================================
+     */
+    function renderStatsTable() {
+      const tbody = document.getElementById('stats-table-body');
+
+      if (state.stats.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-8 text-center text-slate-400 dark:text-slate-500">
+              No numeric columns detected in this dataset.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.stats.map(s => `
+        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+          <td class="py-3 px-4 font-semibold text-slate-900 dark:text-white">${escapeHTML(s.column)}</td>
+          <td class="py-3 px-4 text-right font-mono text-xs">${s.count.toLocaleString()}</td>
+          <td class="py-3 px-4 text-right font-mono text-xs">
+            ${s.missing > 0
+              ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 font-semibold">${s.missing}</span>`
+              : '<span class="text-slate-400">0</span>'}
+          </td>
+          <td class="py-3 px-4 text-right font-mono text-xs">${formatNum(s.min)}</td>
+          <td class="py-3 px-4 text-right font-mono text-xs">${formatNum(s.max)}</td>
+          <td class="py-3 px-4 text-right font-mono text-xs font-medium text-indigo-600 dark:text-indigo-400">${formatNum(s.mean)}</td>
+          <td class="py-3 px-4 text-right font-mono text-xs">${formatNum(s.median)}</td>
+        </tr>
+      `).join('');
+    }
+
+    /**
+     * Generates a CSV file from the computed statistics and triggers a browser download.
+     */
+    function exportSummaryCSV() {
+      if (state.stats.length === 0) {
+        showToast('No numeric statistics available to export.', 'error');
+        return;
+      }
+
+      const headerRow = ['Column', 'Valid_Count', 'Missing', 'Min', 'Max', 'Mean', 'Median'].join(',');
+      const bodyRows = state.stats.map(s => [
+        `"${s.column.replace(/"/g, '""')}"`,
+        s.count,
+        s.missing,
+        s.min,
+        s.max,
+        s.mean.toFixed(4),
+        s.median.toFixed(4)
+      ].join(','));
+
+      const csvContent = [headerRow, ...bodyRows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${state.datasetName.toLowerCase().replace(/\s+/g, '_')}_summary_stats.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showToast('Summary statistics exported as CSV!', 'success');
+    }
+
+    /**
+     * =========================================================================
+     * 8. SEARCHABLE DATA PREVIEW TABLE (MAX 50 ROWS)
+     * =========================================================================
+     */
+    function renderPreviewTable(searchTerm = '') {
+      const thead = document.getElementById('preview-table-head');
+      const tbody = document.getElementById('preview-table-body');
+      const counter = document.getElementById('preview-counter');
+
+      // Render column headers
+      thead.innerHTML = `
+        <tr>
+          <th class="py-3 px-4 w-12 text-slate-400">#</th>
+          ${state.headers.map(h => `<th class="py-3 px-4 whitespace-nowrap">${escapeHTML(h)}</th>`).join('')}
+        </tr>`;
+
+      // Filter rows across all columns if a search term is entered
+      const query = searchTerm.trim().toLowerCase();
+      const filteredRows = query
+        ? state.rows.filter(row =>
+            state.headers.some(h => String(row[h] || '').toLowerCase().includes(query))
+          )
+        : state.rows;
+
+      const maxDisplay = 50;
+      const visibleRows = filteredRows.slice(0, maxDisplay);
+
+      counter.textContent = `Showing ${visibleRows.length} of ${filteredRows.length.toLocaleString()} matching rows${filteredRows.length > maxDisplay ? ' (capped at 50 for speed)' : ''}`;
+
+      if (visibleRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${state.headers.length + 1}" class="py-8 text-center text-slate-400 dark:text-slate-500">
+              No matching rows found for "${escapeHTML(searchTerm)}".
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = visibleRows.map((row, idx) => `
+        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+          <td class="py-2.5 px-4 text-xs text-slate-400 font-mono">${idx + 1}</td>
+          ${state.headers.map(h => {
+            const val = row[h];
+            if (val === '' || val === null || val === undefined) {
+              return `<td class="py-2.5 px-4 whitespace-nowrap"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-100/80 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">Missing</span></td>`;
+            }
+            return `<td class="py-2.5 px-4 whitespace-nowrap">${escapeHTML(val)}</td>`;
+          }).join('')}
+        </tr>
+      `).join('');
+    }
+
+    /**
+     * =========================================================================
+     * 9. UTILITIES (HTML Escaping & Toast Notifications)
+     * =========================================================================
+     */
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-slate-900 dark:bg-indigo-600 text-white';
+
+      toast.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium pointer-events-auto transition-all duration-300 opacity-0 translate-y-2`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      // Animate in
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      // Remove after 3 seconds
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    /**
+     * =========================================================================
+     * 10. EVENT LISTENERS & INITIALIZATION
+     * =========================================================================
+     */
+    document.addEventListener('DOMContentLoaded', () => {
+      // File upload & Drag-and-Drop handlers
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('csv-file-input');
+
+      const handleFile = (file) => {
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv') {
+          showToast('Please upload a valid .csv file.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => loadCSVData(e.target.result, file.name);
+        reader.onerror = () => showToast('Error reading the selected file.', 'error');
+        reader.readAsText(file);
+      };
+
+      dropZone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        handleFile(e.target.files[0]);
+        fileInput.value = ''; // Reset so the same file can be re-uploaded
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-950/30');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-950/30');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-950/30');
+        handleFile(e.dataTransfer.files[0]);
+      });
+
+      // Built-in Sample Dataset buttons
+      document.getElementById('btn-sample-ecommerce').addEventListener('click', () => {
+        loadCSVData(SAMPLE_DATASETS.ecommerce.csv, SAMPLE_DATASETS.ecommerce.name);
+      });
+
+      document.getElementById('btn-sample-startup').addEventListener('click', () => {
+        loadCSVData(SAMPLE_DATASETS.startup.csv, SAMPLE_DATASETS.startup.name);
+      });
+
+      // Chart dropdown controls
+      ['chart-type', 'chart-x', 'chart-y', 'chart-agg'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderChart);
+      });
+
+      // Live search filter
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        renderPreviewTable(e.target.value);
+      });
+
+      // Export Summary CSV button
+      document.getElementById('btn-export-stats').addEventListener('click', exportSummaryCSV);
+
+      // Light / Dark Mode Toggle
+      const themeToggle = document.getElementById('theme-toggle');
+      const iconSun = document.getElementById('icon-sun');
+      const iconMoon = document.getElementById('icon-moon');
+
+      themeToggle.addEventListener('click', () => {
+        const htmlEl = document.documentElement;
+        const isNowDark = htmlEl.classList.toggle('dark');
+        iconSun.classList.toggle('hidden', !isNowDark);
+        iconMoon.classList.toggle('hidden', isNowDark);
+        // Re-render chart so axis labels and grid lines match the new theme
+        renderChart();
+      });
+
+      // Load the E-Commerce Sales sample automatically on initial page load
+      loadCSVData(SAMPLE_DATASETS.ecommerce.csv, SAMPLE_DATASETS.ecommerce.name);
+    });
+  </script>
+</body>
+</html>
